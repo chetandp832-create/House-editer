@@ -1,0 +1,910 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>5D House Designer & Game Map Exporter</title>
+<style>
+  :root {
+    --bg: #f1f5f9;
+    --panel: #ffffff;
+    --ink: #0f172a;
+    --muted: #64748b;
+    --line: #cbd5e1;
+    --accent: #16a34a;
+    --accent-ink: #ffffff;
+    --blue: #0284c7;
+    --danger: #dc2626;
+    --shadow: 0 8px 24px rgba(15, 23, 42, 0.14);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body {
+    margin: 0; padding: 0; width: 100%; height: 100%;
+    overflow: hidden; background: var(--bg); color: var(--ink);
+    font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+  }
+  #app { position: relative; width: 100%; height: 100%; display: flex; flex-direction: column; }
+
+  /* Top Bar */
+  .topbar {
+    position: relative; z-index: 20;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 8px 10px; background: rgba(255,255,255,0.94); backdrop-filter: blur(8px);
+    border-bottom: 1px solid var(--line); flex-wrap: wrap;
+  }
+  .top-group { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+  .pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    height: 34px; padding: 0 10px; border-radius: 999px;
+    border: 1px solid var(--line); background: #fff; color: var(--ink);
+    font-size: 12px; font-weight: 600; cursor: pointer;
+  }
+  .pill.active { background: var(--ink); color: #fff; border-color: var(--ink); }
+  .pill.green { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .pill.danger { color: var(--danger); border-color: #fecaca; background: #fef2f2; }
+  .plan-input {
+    width: 112px; height: 34px; padding: 0 10px; border-radius: 999px;
+    border: 1px solid var(--line); font-size: 12px; font-weight: 700; color: var(--ink);
+  }
+  select.pill { padding-right: 8px; }
+
+  /* Viewport */
+  .viewport { position: relative; flex: 1; width: 100%; height: 100%; overflow: hidden; }
+  canvas.layer { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  #canvas3d.hidden, #canvas2d.hidden { display: none; }
+
+  /* Right Floating Controls */
+  .right-stack {
+    position: absolute; right: 10px; top: 12px; z-index: 18;
+    display: flex; flex-direction: column; gap: 6px;
+  }
+  .fab-mini {
+    width: 42px; height: 42px; border-radius: 12px;
+    border: 1px solid var(--line); background: rgba(255,255,255,0.95);
+    color: var(--ink); font-size: 12px; font-weight: 800;
+    display: grid; place-items: center; cursor: pointer; box-shadow: var(--shadow);
+  }
+  .fab-mini.active { background: var(--ink); color: #fff; }
+  .fab-mini.green { color: var(--accent); }
+
+  /* Bottom Controls */
+  .bottom-bar {
+    position: absolute; left: 10px; right: 64px; bottom: 10px; z-index: 18;
+    display: flex; flex-direction: column; gap: 8px; pointer-events: none;
+  }
+  .bottom-bar > * { pointer-events: auto; }
+  .bottom-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .inspector {
+    background: rgba(255,255,255,0.96); backdrop-filter: blur(8px);
+    border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px;
+    box-shadow: var(--shadow); max-height: 230px; overflow-y: auto;
+  }
+  .inspector-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 6px;
+    margin-bottom: 8px; flex-wrap: wrap;
+  }
+  .inspector-title { font-size: 12px; font-weight: 800; }
+  .grid-sliders {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(125px, 1fr)); gap: 8px;
+  }
+  .slider-box { display: flex; flex-direction: column; gap: 2px; font-size: 11px; color: var(--muted); }
+  .slider-box strong { color: var(--ink); }
+  .slider-box input[type="range"] { width: 100%; accent-color: var(--accent); }
+  .swatches { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin-top: 6px; }
+  .swatch {
+    width: 22px; height: 22px; border-radius: 999px; border: 2px solid #fff;
+    box-shadow: 0 0 0 1px rgba(0,0,0,0.25); cursor: pointer;
+  }
+
+  /* Add FAB */
+  .add-fab {
+    position: absolute; right: 10px; bottom: 12px; z-index: 22;
+    width: 52px; height: 52px; border-radius: 16px; border: none;
+    background: var(--blue); color: #fff; font-size: 28px; font-weight: 700;
+    box-shadow: var(--shadow); cursor: pointer;
+  }
+
+  /* Catalog Drawer */
+  .drawer {
+    position: fixed; top: 0; right: 0; bottom: 0; width: min(360px, 92vw);
+    z-index: 40; background: #fff; border-left: 1px solid var(--line);
+    box-shadow: -12px 0 32px rgba(15,23,42,0.18);
+    display: flex; flex-direction: column; transform: translateX(100%);
+    transition: transform 0.2s ease;
+  }
+  .drawer.open { transform: translateX(0); }
+  .drawer-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 10px 12px; background: #1e293b; color: #fff;
+  }
+  .drawer-search {
+    flex: 1; height: 32px; border-radius: 8px; border: none; padding: 0 10px; font-size: 12px;
+  }
+  .tabs { display: grid; grid-template-columns: repeat(4, 1fr); border-bottom: 2px solid var(--line); }
+  .tab {
+    padding: 9px 4px; font-size: 11px; font-weight: 700; text-align: center;
+    background: #f8fafc; border: none; cursor: pointer; color: var(--muted);
+  }
+  .tab.active { color: var(--accent); border-bottom: 3px solid var(--accent); background: #fff; }
+  .subcats {
+    display: flex; gap: 6px; padding: 8px 10px; overflow-x: auto; border-bottom: 1px solid var(--line);
+  }
+  .subcat {
+    padding: 5px 10px; border-radius: 999px; border: 1px solid var(--line);
+    background: #fff; font-size: 11px; font-weight: 600; white-space: nowrap; cursor: pointer;
+  }
+  .subcat.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .catalog-grid {
+    flex: 1; overflow-y: auto; padding: 10px;
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; align-content: start;
+  }
+  .card {
+    border: 1px solid var(--line); border-radius: 12px; padding: 8px;
+    background: #f8fafc; cursor: pointer; display: flex; flex-direction: column; gap: 4px;
+  }
+  .card:hover { border-color: var(--accent); background: #f0fdf4; }
+  .card-badge {
+    height: 54px; border-radius: 8px; display: grid; place-items: center;
+    font-size: 22px; font-weight: 800; color: #fff; text-shadow: 0 1px 3px rgba(0,0,0,0.4);
+  }
+  .card-title { font-size: 12px; font-weight: 700; }
+  .card-meta { font-size: 10px; color: var(--muted); }
+
+  /* Code Exporter Modal */
+  .modal-backdrop {
+    position: fixed; inset: 0; z-index: 60; background: rgba(15,23,42,0.55);
+    display: none; align-items: center; justify-content: center; padding: 14px;
+  }
+  .modal-backdrop.open { display: flex; }
+  .modal {
+    width: min(760px, 100%); max-height: 88vh; background: #fff; border-radius: 16px;
+    display: flex; flex-direction: column; overflow: hidden; box-shadow: var(--shadow);
+  }
+  .modal-head {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 12px 14px; border-bottom: 1px solid var(--line); flex-wrap: wrap;
+  }
+  .code-area {
+    flex: 1; width: 100%; min-height: 300px; border: none; padding: 14px;
+    background: #0f172a; color: #e2e8f0; font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    font-size: 12px; line-height: 1.5; resize: none; outline: none;
+  }
+  .toast {
+    position: fixed; left: 50%; top: 64px; transform: translateX(-50%);
+    z-index: 80; background: #0f172a; color: #fff; padding: 8px 14px;
+    border-radius: 999px; font-size: 12px; font-weight: 600; display: none;
+  }
+  .toast.show { display: block; }
+</style>
+</head>
+<body>
+<div id="app">
+  <!-- Top Bar -->
+  <div class="topbar">
+    <div class="top-group">
+      <input id="planName" class="plan-input" value="Dream-Villa" title="Project Name">
+      <select id="buildingFloors" class="pill" title="Building Floors (1-10)">
+        <option value="1">1F Building</option>
+        <option value="2" selected>2F Building</option>
+        <option value="3">3F Building</option>
+        <option value="4">4F Building</option>
+        <option value="5">5F Building</option>
+        <option value="6">6F Building</option>
+        <option value="7">7F Building</option>
+        <option value="8">8F Building</option>
+        <option value="9">9F Building</option>
+        <option value="10">10F Building</option>
+      </select>
+      <button id="snapBtn" class="pill active" title="Wall Snap">Snap: ON</button>
+      <button id="undoBtn" class="pill" title="Undo">↩</button>
+      <button id="redoBtn" class="pill" title="Redo">↪</button>
+    </div>
+    <div class="top-group">
+      <button id="dupBtn" class="pill">Dup</button>
+      <button id="delBtn" class="pill danger">Del</button>
+      <button id="codeBtn" class="pill green">Code / Export</button>
+    </div>
+  </div>
+
+  <!-- Viewport -->
+  <div class="viewport">
+    <canvas id="canvas2d" class="layer"></canvas>
+    <canvas id="canvas3d" class="layer hidden"></canvas>
+
+    <!-- Right Floating Floor & View Controls -->
+    <div class="right-stack">
+      <div id="floorBadge" class="fab-mini">GF</div>
+      <button id="viewToggle" class="fab-mini active">3D</button>
+      <button id="floorUp" class="fab-mini">▲</button>
+      <button id="floorDown" class="fab-mini">▼</button>
+      <button id="cutToggle" class="fab-mini green" title="Roof Cutaway">CUT</button>
+    </div>
+
+    <!-- Bottom Inspector & Quick Bar -->
+    <div class="bottom-bar">
+      <div id="inspector" class="inspector"></div>
+      <div class="bottom-row">
+        <span class="pill" id="statusPill">Tip: Drag in 2D or use sliders</span>
+      </div>
+    </div>
+
+    <button id="addFab" class="add-fab" title="Add Item">+</button>
+  </div>
+
+  <!-- Catalog Drawer -->
+  <aside id="drawer" class="drawer">
+    <div class="drawer-head">
+      <input id="searchInput" class="drawer-search" placeholder="Search rooms, roofs, stairs, balcony...">
+      <button id="closeDrawer" class="pill">✕</button>
+    </div>
+    <div class="tabs">
+      <button class="tab active" data-tab="rooms">Rooms</button>
+      <button class="tab" data-tab="construction">Build</button>
+      <button class="tab" data-tab="furniture">Decor</button>
+      <button class="tab" data-tab="nature">Plants</button>
+    </div>
+    <div id="subcats" class="subcats"></div>
+    <div id="catalogGrid" class="catalog-grid"></div>
+  </aside>
+
+  <!-- Code Converter & Downloader Modal -->
+  <div id="codeModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <div class="top-group">
+          <strong>Map & Code Exporter</strong>
+          <select id="codeLang" class="pill">
+            <option value="json">JSON Map</option>
+            <option value="obj">Wavefront (.obj)</option>
+            <option value="three">Three.js (JS)</option>
+            <option value="python">Python (Blender/Map)</option>
+            <option value="csharp">C# (Unity)</option>
+            <option value="lua">Lua (Roblox)</option>
+            <option value="gdscript">GDScript (Godot)</option>
+            <option value="xml">XML</option>
+          </select>
+        </div>
+        <div class="top-group">
+          <button id="copyCodeBtn" class="pill">Copy</button>
+          <button id="downloadCodeBtn" class="pill green">Download</button>
+          <button id="closeModalBtn" class="pill">✕</button>
+        </div>
+      </div>
+      <textarea id="codeOutput" class="code-area" readonly></textarea>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js"></script>
+<script>
+(() => {
+  const FLOOR_H = 3.0;
+  const COLORS = ['#b91c1c','#c2410c','#a16207','#15803d','#0369a1','#334155','#78350f','#e2e8f0','#f8fafc'];
+
+  const CATALOG = {
+    rooms: [
+      { id:'room_rect', sub:'Living', name:'Living Room', kind:'room', w:5.5, d:5.0, h:2.8, color:'#e2e8f0', floorMat:'wood', wallMat:'plaster', icon:'🏠' },
+      { id:'room_bed', sub:'Bedroom', name:'Master Bed', kind:'room', w:4.5, d:4.2, h:2.8, color:'#f1f5f9', floorMat:'wood', wallMat:'plaster', icon:'🛏️' },
+      { id:'room_kit', sub:'Kitchen', name:'Kitchen', kind:'room', w:4.0, d:3.6, h:2.8, color:'#e2e8f0', floorMat:'tile', wallMat:'brick', icon:'🍳' },
+      { id:'room_bath', sub:'Bath', name:'Bathroom', kind:'room', w:2.8, d:2.6, h:2.8, color:'#cbd5e1', floorMat:'tile', wallMat:'plaster', icon:'🚿' },
+      { id:'room_stone', sub:'Stone', name:'Stone Hall', kind:'room', w:6.0, d:5.0, h:3.0, color:'#78716c', floorMat:'stone', wallMat:'stone', icon:'🧱' }
+    ],
+    construction: [
+      { id:'balcony_wood', sub:'Balcony', name:'Wood Balcony', kind:'balcony', w:3.6, d:1.6, h:1.1, color:'#92400e', icon:'🪵' },
+      { id:'balcony_glass', sub:'Balcony', name:'Glass Balcony', kind:'balcony', w:4.0, d:1.7, h:1.1, color:'#38bdf8', icon:'🪟' },
+      { id:'balcony_stone', sub:'Balcony', name:'Terrace Deck', kind:'balcony', w:4.4, d:2.2, h:1.0, color:'#94a3b8', icon:'🏛️' },
+      { id:'stairs_std', sub:'Stairs', name:'Stairs (Sidi)', kind:'stairs', w:1.4, d:3.4, h:3.0, color:'#78350f', icon:'🪜' },
+      { id:'door_main', sub:'Doors', name:'Main Door', kind:'door', w:1.1, d:0.25, h:2.2, color:'#5c3a21', icon:'🚪' },
+      { id:'win_wide', sub:'Windows', name:'Wide Window', kind:'window', w:1.8, d:0.25, h:1.3, color:'#7dd3fc', icon:'⬜' },
+      { id:'col_pillar', sub:'Columns', name:'Column', kind:'column', w:0.5, d:0.5, h:3.0, color:'#cbd5e1', icon:'🏛' },
+      { id:'roof_gable', sub:'Roofs', name:'Gable Roof', kind:'roof', roofType:'gable', w:6.4, d:5.8, h:2.2, color:'#7c2d12', icon:'⛺' },
+      { id:'roof_hip_tile', sub:'Roofs', name:'Terracotta Hip', kind:'roof', roofType:'hip', w:6.6, d:6.0, h:2.1, color:'#b45309', icon:'🏘️' },
+      { id:'roof_steep_a', sub:'Roofs', name:'Steep A-Frame', kind:'roof', roofType:'aframe', w:6.2, d:5.8, h:3.4, color:'#78350f', icon:'📐' },
+      { id:'roof_mansard', sub:'Roofs', name:'Mansard Roof', kind:'roof', roofType:'mansard', w:6.4, d:5.8, h:2.4, color:'#334155', icon:'🏢' },
+      { id:'roof_flat', sub:'Roofs', name:'Modern Flat', kind:'roof', roofType:'flat', w:6.6, d:6.0, h:0.6, color:'#475569', icon:'▬' },
+      { id:'roof_dome', sub:'Roofs', name:'Dome Roof', kind:'roof', roofType:'dome', w:6.0, d:6.0, h:2.5, color:'#0f766e', icon:'🕌' }
+    ],
+    furniture: [
+      { id:'sofa_3', sub:'Sofas', name:'Sofa', kind:'prop', propType:'sofa', w:2.2, d:0.95, h:0.85, color:'#2563eb', icon:'🛋️' },
+      { id:'bed_dbl', sub:'Beds', name:'Double Bed', kind:'prop', propType:'bed', w:2.0, d:2.1, h:0.75, color:'#e2e8f0', icon:'🛏' },
+      { id:'table_din', sub:'Tables', name:'Dining Table', kind:'prop', propType:'table', w:1.8, d:1.0, h:0.8, color:'#854d0e', icon:'🍽' },
+      { id:'cabinet_tv', sub:'Cabinets', name:'Cabinet', kind:'prop', propType:'cabinet', w:1.2, d:0.55, h:1.8, color:'#5c3a21', icon:'🗄' },
+      { id:'basin_sink', sub:'Bath', name:'Wash Basin', kind:'prop', propType:'basin', w:0.8, d:0.55, h:0.85, color:'#f8fafc', icon:'🚰' }
+    ],
+    nature: [
+      { id:'tree_pine', sub:'Trees', name:'Pine Tree', kind:'prop', propType:'tree', w:1.8, d:1.8, h:3.6, color:'#166534', icon:'🌲' },
+      { id:'hedge_row', sub:'Hedges', name:'Garden Hedge', kind:'prop', propType:'hedge', w:2.4, d:0.7, h:1.1, color:'#15803d', icon:'🌿' }
+    ]
+  };
+
+  const state = {
+    name: 'Dream-Villa',
+    floorsCount: 2,
+    currentFloor: 0,
+    view3d: true,
+    cutaway: false,
+    snap: true,
+    selectedId: null,
+    activeTab: 'rooms',
+    activeSub: 'All',
+    search: '',
+    items: [],
+    history: [],
+    redoStack: []
+  };
+
+  function makeId() { return 'it_' + Math.random().toString(36).slice(2, 9); }
+
+  function seedBuilding(floorsCount) {
+    const items = [];
+    for (let f = 0; f < floorsCount; f++) {
+      const yBase = f * FLOOR_H;
+      items.push({
+        id: makeId(), kind: 'room', name: f === 0 ? 'Living Room' : `Floor ${f + 1} Hall`,
+        floor: f, x: 0, z: 0, y: yBase, w: 6.0, d: 5.4, h: 2.8, rot: 0,
+        color: f === 0 ? '#e2e8f0' : '#f1f5f9',
+        wallMat: f === 0 ? 'stone' : 'plaster', floorMat: 'wood'
+      });
+      items.push({
+        id: makeId(), kind: 'balcony', name: 'Balcony',
+        floor: f, x: 0, z: 3.4, y: yBase, w: 3.6, d: 1.5, h: 1.1, rot: 0,
+        color: '#92400e'
+      });
+      if (f < floorsCount - 1) {
+        items.push({
+          id: makeId(), kind: 'stairs', name: 'Stairs (Sidi)',
+          floor: f, x: -2.0, z: -1.1, y: yBase, w: 1.3, d: 2.8, h: FLOOR_H, rot: 0,
+          color: '#78350f'
+        });
+      }
+    }
+    items.push({
+      id: makeId(), kind: 'prop', propType: 'sofa', name: 'Sofa',
+      floor: 0, x: 1.4, z: -1.8, y: 0, w: 2.2, d: 0.9, h: 0.85, rot: 0, color: '#2563eb'
+    });
+    const topFloor = floorsCount - 1;
+    items.push({
+      id: makeId(), kind: 'roof', roofType: 'hip', name: 'Terracotta Hip',
+      floor: topFloor, x: 0, z: 0, y: (topFloor + 1) * FLOOR_H, w: 6.6, d: 6.0, h: 2.2, rot: 0,
+      color: '#b45309'
+    });
+    state.items = items;
+    state.selectedId = items[0]?.id || null;
+  }
+
+  function pushHistory() {
+    state.history.push(JSON.stringify(state.items));
+    if (state.history.length > 40) state.history.shift();
+    state.redoStack = [];
+  }
+
+  function showToast(msg) {
+    const el = document.getElementById('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => el.classList.remove('show'), 1800);
+  }
+
+  function getSelected() {
+    return state.items.find(i => i.id === state.selectedId) || null;
+  }
+
+  function snapValue(v, step = 0.25) {
+    return state.snap ? Math.round(v / step) * step : Math.round(v * 20) / 20;
+  }
+
+  function snapObjectToWalls(it) {
+    if (!state.snap || it.kind === 'room' || it.kind === 'roof') return;
+    const rooms = state.items.filter(r => r.kind === 'room' && r.floor === it.floor);
+    for (const r of rooms) {
+      const rMinX = r.x - r.w / 2, rMaxX = r.x + r.w / 2;
+      const rMinZ = r.z - r.d / 2, rMaxZ = r.z + r.d / 2;
+      if (Math.abs((it.z - it.d / 2) - rMinZ) < 0.45) it.z = rMinZ + it.d / 2;
+      if (Math.abs((it.z + it.d / 2) - rMaxZ) < 0.45) it.z = rMaxZ - it.d / 2;
+      if (Math.abs((it.x - it.w / 2) - rMinX) < 0.45) it.x = rMinX + it.w / 2;
+      if (Math.abs((it.x + it.w / 2) - rMaxX) < 0.45) it.x = rMaxX - it.w / 2;
+    }
+  }
+
+  function syncFloorUI() {
+    const f = state.currentFloor;
+    document.getElementById('floorBadge').textContent = f === 0 ? 'GF' : `${f}F`;
+    document.getElementById('buildingFloors').value = String(state.floorsCount);
+  }
+
+  /* Inspector with Sliders for ALL items (Rooms, Roofs, Stairs, Balconies, Furniture) */
+  function renderInspector() {
+    const box = document.getElementById('inspector');
+    const it = getSelected();
+    if (!it) {
+      box.innerHTML = '<div class="inspector-title">Select an item in 2D or 3D to adjust sliders</div>';
+      return;
+    }
+    const maxY = (state.floorsCount + 1) * FLOOR_H + 4;
+    box.innerHTML = `
+      <div class="inspector-head">
+        <span class="inspector-title">${it.name} (Floor ${it.floor + 1})</span>
+        <div class="top-group">
+          <button class="pill" id="snapTopBtn">Snap Top</button>
+          <button class="pill" id="rotLeftBtn">-45°</button>
+          <button class="pill" id="rotRightBtn">+45°</button>
+        </div>
+      </div>
+      <div class="grid-sliders">
+        <label class="slider-box">X: <strong id="vX">${it.x.toFixed(2)}m</strong>
+          <input type="range" min="-15" max="15" step="0.1" value="${it.x}" data-k="x"></label>
+        <label class="slider-box">Z: <strong id="vZ">${it.z.toFixed(2)}m</strong>
+          <input type="range" min="-15" max="15" step="0.1" value="${it.z}" data-k="z"></label>
+        <label class="slider-box">Rot: <strong id="vRot">${Math.round(it.rot)}°</strong>
+          <input type="range" min="0" max="360" step="5" value="${it.rot}" data-k="rot"></label>
+        <label class="slider-box">W: <strong id="vW">${it.w.toFixed(1)}m</strong>
+          <input type="range" min="0.5" max="14" step="0.1" value="${it.w}" data-k="w"></label>
+        <label class="slider-box">D: <strong id="vD">${it.d.toFixed(1)}m</strong>
+          <input type="range" min="0.5" max="14" step="0.1" value="${it.d}" data-k="d"></label>
+        <label class="slider-box">H: <strong id="vH">${it.h.toFixed(1)}m</strong>
+          <input type="range" min="0.4" max="6" step="0.1" value="${it.h}" data-k="h"></label>
+        <label class="slider-box">Elev Y: <strong id="vY">${it.y.toFixed(1)}m</strong>
+          <input type="range" min="0" max="${maxY}" step="0.1" value="${it.y}" data-k="y"></label>
+      </div>
+      <div class="swatches">
+        ${COLORS.map(c => `<button class="swatch" style="background:${c}" data-c="${c}"></button>`).join('')}
+      </div>
+    `;
+
+    box.querySelectorAll('input[type="range"]').forEach(inp => {
+      inp.addEventListener('input', () => {
+        const k = inp.dataset.k;
+        it[k] = parseFloat(inp.value);
+        if (k === 'x' || k === 'z') snapObjectToWalls(it);
+        renderInspector();
+        redrawAll();
+      });
+      inp.addEventListener('change', pushHistory);
+    });
+
+    box.querySelectorAll('.swatch').forEach(btn => {
+      btn.addEventListener('click', () => {
+        pushHistory();
+        it.color = btn.dataset.c;
+        redrawAll();
+      });
+    });
+
+    document.getElementById('snapTopBtn').onclick = () => {
+      pushHistory();
+      const sameFloorRooms = state.items.filter(r => r.kind === 'room' && r.floor === it.floor);
+      const base = sameFloorRooms.length
+        ? Math.max(...sameFloorRooms.map(r => r.y + r.h))
+        : (it.floor + 1) * FLOOR_H;
+      it.y = Number(base.toFixed(2));
+      renderInspector();
+      redrawAll();
+    };
+    document.getElementById('rotLeftBtn').onclick = () => { pushHistory(); it.rot = (it.rot + 315) % 360; renderInspector(); redrawAll(); };
+    document.getElementById('rotRightBtn').onclick = () => { pushHistory(); it.rot = (it.rot + 45) % 360; renderInspector(); redrawAll(); };
+  }
+
+  /* 2D Blueprint Canvas */
+  const c2d = document.getElementById('canvas2d');
+  const ctx2d = c2d.getContext('2d');
+  let dragItem = null, dragOffset = { x: 0, z: 0 };
+  const PX_PER_M = 36;
+
+  function toScreen(x, z) {
+    return { x: c2d.width / 2 + x * PX_PER_M, y: c2d.height / 2 + z * PX_PER_M };
+  }
+  function toWorld(px, py) {
+    return { x: (px - c2d.width / 2) / PX_PER_M, y: (py - c2d.height / 2) / PX_PER_M };
+  }
+
+  function draw2D() {
+    c2d.width = c2d.clientWidth;
+    c2d.height = c2d.clientHeight;
+    ctx2d.clearRect(0, 0, c2d.width, c2d.height);
+
+    // Grid
+    ctx2d.strokeStyle = '#e2e8f0';
+    ctx2d.lineWidth = 1;
+    for (let x = (c2d.width / 2) % PX_PER_M; x < c2d.width; x += PX_PER_M) {
+      ctx2d.beginPath(); ctx2d.moveTo(x, 0); ctx2d.lineTo(x, c2d.height); ctx2d.stroke();
+    }
+    for (let y = (c2d.height / 2) % PX_PER_M; y < c2d.height; y += PX_PER_M) {
+      ctx2d.beginPath(); ctx2d.moveTo(0, y); ctx2d.lineTo(c2d.width, y); ctx2d.stroke();
+    }
+
+    const floorItems = state.items.filter(i => i.floor === state.currentFloor);
+    for (const it of floorItems) {
+      const p = toScreen(it.x, it.z);
+      const w = it.w * PX_PER_M;
+      const d = it.d * PX_PER_M;
+      ctx2d.save();
+      ctx2d.translate(p.x, p.y);
+      ctx2d.rotate((it.rot * Math.PI) / 180);
+      ctx2d.fillStyle = it.kind === 'room' ? '#d9a066' : it.color;
+      ctx2d.globalAlpha = it.kind === 'room' ? 0.55 : 0.85;
+      ctx2d.fillRect(-w / 2, -d / 2, w, d);
+      ctx2d.globalAlpha = 1;
+      ctx2d.lineWidth = it.id === state.selectedId ? 3 : 1.5;
+      ctx2d.strokeStyle = it.id === state.selectedId ? '#0284c7' : '#334155';
+      ctx2d.strokeRect(-w / 2, -d / 2, w, d);
+      ctx2d.fillStyle = '#0f172a';
+      ctx2d.font = 'bold 11px system-ui';
+      ctx2d.textAlign = 'center';
+      ctx2d.fillText(`${it.name} (${it.w.toFixed(1)}x${it.d.toFixed(1)})`, 0, 4);
+      ctx2d.restore();
+    }
+  }
+
+  c2d.addEventListener('pointerdown', e => {
+    const rect = c2d.getBoundingClientRect();
+    const wPos = toWorld(e.clientX - rect.left, e.clientY - rect.top);
+    const floorItems = state.items.filter(i => i.floor === state.currentFloor).slice().reverse();
+    const hit = floorItems.find(it =>
+      Math.abs(wPos.x - it.x) <= it.w / 2 + 0.25 &&
+      Math.abs(wPos.y - it.z) <= it.d / 2 + 0.25
+    );
+    if (hit) {
+      state.selectedId = hit.id;
+      dragItem = hit;
+      dragOffset = { x: wPos.x - hit.x, z: wPos.y - hit.z };
+      renderInspector();
+      draw2D();
+    }
+  });
+  c2d.addEventListener('pointermove', e => {
+    if (!dragItem) return;
+    const rect = c2d.getBoundingClientRect();
+    const wPos = toWorld(e.clientX - rect.left, e.clientY - rect.top);
+    dragItem.x = snapValue(wPos.x - dragOffset.x);
+    dragItem.z = snapValue(wPos.y - dragOffset.z);
+    snapObjectToWalls(dragItem);
+    renderInspector();
+    draw2D();
+  });
+  window.addEventListener('pointerup', () => {
+    if (dragItem) { dragItem = null; pushHistory(); redrawAll(); }
+  });
+
+  /* 3D Three.js Renderer */
+  const c3d = document.getElementById('canvas3d');
+  let renderer, scene, camera, houseGroup;
+  let camYaw = 0.7, camPitch = 0.55, camDist = 18, orbitDrag = false, lastPtr = { x: 0, y: 0 };
+
+  function init3D() {
+    if (!window.THREE) return;
+    renderer = new THREE.WebGLRenderer({ canvas: c3d, antialias: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    renderer.shadowMap.enabled = true;
+
+    scene = new THREE.Scene();
+    scene.background = new THREE.Color('#86efac');
+
+    camera = new THREE.PerspectiveCamera(48, 1, 0.1, 200);
+
+    const hemi = new THREE.HemisphereLight(0xffffff, 0x475569, 0.9);
+    scene.add(hemi);
+    const dir = new THREE.DirectionalLight(0xfffbeb, 1.4);
+    dir.position.set(12, 22, 14);
+    dir.castShadow = true;
+    scene.add(dir);
+
+    const ground = new THREE.Mesh(
+      new THREE.PlaneGeometry(80, 80),
+      new THREE.MeshStandardMaterial({ color: 0x4ade80, roughness: 0.95 })
+    );
+    ground.rotation.x = -Math.PI / 2;
+    ground.receiveShadow = true;
+    scene.add(ground);
+
+    houseGroup = new THREE.Group();
+    scene.add(houseGroup);
+
+    c3d.addEventListener('pointerdown', e => { orbitDrag = true; lastPtr = { x: e.clientX, y: e.clientY }; });
+    c3d.addEventListener('pointermove', e => {
+      if (!orbitDrag) return;
+      camYaw -= (e.clientX - lastPtr.x) * 0.008;
+      camPitch = Math.max(0.15, Math.min(1.35, camPitch + (e.clientY - lastPtr.y) * 0.008));
+      lastPtr = { x: e.clientX, y: e.clientY };
+      updateCamera();
+    });
+    window.addEventListener('pointerup', () => { orbitDrag = false; });
+    c3d.addEventListener('wheel', e => {
+      camDist = Math.max(6, Math.min(45, camDist + e.deltaY * 0.01));
+      updateCamera();
+    }, { passive: true });
+  }
+
+  function updateCamera() {
+    if (!camera) return;
+    const targetY = state.floorsCount * FLOOR_H * 0.45;
+    camera.position.set(
+      camDist * Math.cos(camPitch) * Math.sin(camYaw),
+      targetY + camDist * Math.sin(camPitch),
+      camDist * Math.cos(camPitch) * Math.cos(camYaw)
+    );
+    camera.lookAt(0, targetY, 0);
+  }
+
+  function buildRoofMesh(it, mat) {
+    const g = new THREE.Group();
+    const t = it.roofType || 'gable';
+    if (t === 'flat') {
+      const m = new THREE.Mesh(new THREE.BoxGeometry(it.w, it.h, it.d), mat);
+      m.position.y = it.h / 2;
+      g.add(m);
+    } else if (t === 'dome') {
+      const m = new THREE.Mesh(new THREE.SphereGeometry(Math.max(it.w, it.d) * 0.5, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2), mat);
+      m.scale.set(it.w / Math.max(it.w, it.d), it.h / (Math.max(it.w, it.d) * 0.5), it.d / Math.max(it.w, it.d));
+      g.add(m);
+    } else {
+      const shape = new THREE.Shape();
+      shape.moveTo(-it.w / 2, 0);
+      shape.lineTo(it.w / 2, 0);
+      shape.lineTo(0, it.h);
+      shape.closePath();
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: it.d, bevelEnabled: false });
+      geo.translate(0, 0, -it.d / 2);
+      const m = new THREE.Mesh(geo, mat);
+      g.add(m);
+    }
+    return g;
+  }
+
+  function rebuild3D() {
+    if (!renderer || !houseGroup) return;
+    renderer.setSize(c3d.clientWidth, c3d.clientHeight, false);
+    camera.aspect = c3d.clientWidth / Math.max(1, c3d.clientHeight);
+    camera.updateProjectionMatrix();
+    updateCamera();
+
+    while (houseGroup.children.length) houseGroup.remove(houseGroup.children[0]);
+
+    for (const it of state.items) {
+      if (state.cutaway && it.kind === 'roof') continue;
+      const mat = new THREE.MeshStandardMaterial({ color: it.color, roughness: 0.75 });
+      let obj;
+
+      if (it.kind === 'room') {
+        obj = new THREE.Group();
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(it.w, 0.2, it.d), new THREE.MeshStandardMaterial({ color: 0xc29563 }));
+        slab.position.y = 0.1;
+        obj.add(slab);
+        const wallT = 0.2;
+        const wMat = new THREE.MeshStandardMaterial({ color: it.wallMat === 'stone' ? 0x78716c : 0xe2e8f0 });
+        const back = new THREE.Mesh(new THREE.BoxGeometry(it.w, it.h, wallT), wMat);
+        back.position.set(0, it.h / 2, -it.d / 2 + wallT / 2);
+        const left = new THREE.Mesh(new THREE.BoxGeometry(wallT, it.h, it.d), wMat);
+        left.position.set(-it.w / 2 + wallT / 2, it.h / 2, 0);
+        const right = new THREE.Mesh(new THREE.BoxGeometry(wallT, it.h, it.d), wMat);
+        right.position.set(it.w / 2 - wallT / 2, it.h / 2, 0);
+        obj.add(back, left, right);
+      } else if (it.kind === 'roof') {
+        obj = buildRoofMesh(it, mat);
+      } else if (it.kind === 'stairs') {
+        obj = new THREE.Group();
+        const steps = 10;
+        for (let s = 0; s < steps; s++) {
+          const st = new THREE.Mesh(new THREE.BoxGeometry(it.w, it.h / steps, it.d / steps), mat);
+          st.position.set(0, ((s + 0.5) * it.h) / steps, -it.d / 2 + ((s + 0.5) * it.d) / steps);
+          obj.add(st);
+        }
+      } else {
+        obj = new THREE.Mesh(new THREE.BoxGeometry(it.w, it.h, it.d), mat);
+        obj.position.y = it.h / 2;
+      }
+
+      obj.position.x = it.x;
+      obj.position.y += it.y;
+      obj.position.z = it.z;
+      obj.rotation.y = (it.rot * Math.PI) / 180;
+      obj.traverse(n => { if (n.isMesh) { n.castShadow = true; n.receiveShadow = true; } });
+      houseGroup.add(obj);
+    }
+    renderer.render(scene, camera);
+  }
+
+  function redrawAll() {
+    syncFloorUI();
+    if (state.view3d) {
+      c2d.classList.add('hidden');
+      c3d.classList.remove('hidden');
+      rebuild3D();
+    } else {
+      c3d.classList.add('hidden');
+      c2d.classList.remove('hidden');
+      draw2D();
+    }
+  }
+
+  /* Catalog Drawer */
+  const drawer = document.getElementById('drawer');
+  function renderCatalog() {
+    const list = CATALOG[state.activeTab] || [];
+    const subs = ['All', ...new Set(list.map(i => i.sub))];
+    const subEl = document.getElementById('subcats');
+    subEl.innerHTML = subs.map(s => `<button class="subcat ${s === state.activeSub ? 'active' : ''}" data-sub="${s}">${s}</button>`).join('');
+    subEl.querySelectorAll('.subcat').forEach(b => b.onclick = () => { state.activeSub = b.dataset.sub; renderCatalog(); });
+
+    const q = state.search.trim().toLowerCase();
+    const filtered = list.filter(i =>
+      (state.activeSub === 'All' || i.sub === state.activeSub) &&
+      (!q || i.name.toLowerCase().includes(q))
+    );
+    const grid = document.getElementById('catalogGrid');
+    grid.innerHTML = filtered.map(item => `
+      <div class="card" data-id="${item.id}">
+        <div class="card-badge" style="background:${item.color}">${item.icon}</div>
+        <div class="card-title">${item.name}</div>
+        <div class="card-meta">${item.w}m × ${item.d}m</div>
+      </div>
+    `).join('');
+    grid.querySelectorAll('.card').forEach(card => {
+      card.onclick = () => {
+        const tpl = list.find(x => x.id === card.dataset.id);
+        if (!tpl) return;
+        pushHistory();
+        const yBase = tpl.kind === 'roof' ? (state.currentFloor + 1) * FLOOR_H : state.currentFloor * FLOOR_H;
+        const created = {
+          ...tpl, id: makeId(), floor: state.currentFloor,
+          x: 0, z: 0, y: yBase, rot: 0
+        };
+        state.items.push(created);
+        state.selectedId = created.id;
+        drawer.classList.remove('open');
+        renderInspector();
+        redrawAll();
+        showToast(`${tpl.name} added`);
+      };
+    });
+  }
+
+  /* Code Converter & Downloader */
+  function generateCode(lang) {
+    const project = { name: state.name, floors: state.floorsCount, items: state.items };
+    if (lang === 'json') return JSON.stringify(project, null, 2);
+    if (lang === 'xml') {
+      return `<house name="${state.name}" floors="${state.floorsCount}">\n` +
+        state.items.map(i => `  <item kind="${i.kind}" name="${i.name}" floor="${i.floor}" x="${i.x}" y="${i.y}" z="${i.z}" w="${i.w}" d="${i.d}" h="${i.h}" rot="${i.rot}" />`).join('\n') +
+        `\n</house>`;
+    }
+    if (lang === 'obj') {
+      let out = `# ${state.name} (${state.floorsCount}F)\n`, vIdx = 1;
+      for (const i of state.items) {
+        const hw = i.w/2, hd = i.d/2, y0 = i.y, y1 = i.y + i.h;
+        const pts = [
+          [i.x-hw,y0,i.z-hd],[i.x+hw,y0,i.z-hd],[i.x+hw,y0,i.z+hd],[i.x-hw,y0,i.z+hd],
+          [i.x-hw,y1,i.z-hd],[i.x+hw,y1,i.z-hd],[i.x+hw,y1,i.z+hd],[i.x-hw,y1,i.z+hd]
+        ];
+        pts.forEach(p => out += `v ${p[0]} ${p[1]} ${p[2]}\n`);
+        out += `f ${vIdx} ${vIdx+1} ${vIdx+2} ${vIdx+3}\nf ${vIdx+4} ${vIdx+5} ${vIdx+6} ${vIdx+7}\n`;
+        vIdx += 8;
+      }
+      return out;
+    }
+    if (lang === 'python') {
+      return `HOUSE_MAP = ${JSON.stringify(project, null, 2)}\n\ndef build_map(spawn_fn):\n    for item in HOUSE_MAP["items"]:\n        spawn_fn(item["kind"], item["x"], item["y"], item["z"], item["w"], item["h"], item["d"])\n`;
+    }
+    if (lang === 'csharp') {
+      return `using UnityEngine;\npublic class HouseMapLoader : MonoBehaviour {\n  void Start() {\n    // ${state.name} - ${state.items.length} objects\n` +
+        state.items.map(i => `    Spawn("${i.kind}", new Vector3(${i.x}f, ${i.y}f, ${i.z}f), new Vector3(${i.w}f, ${i.h}f, ${i.d}f), ${i.rot}f);`).join('\n') +
+        `\n  }\n  void Spawn(string kind, Vector3 pos, Vector3 scale, float rot) {}\n}`;
+    }
+    if (lang === 'lua') {
+      return `local mapFolder = Instance.new("Folder"); mapFolder.Name = "${state.name}"; mapFolder.Parent = workspace\n` +
+        state.items.map(i => `do local p = Instance.new("Part"); p.Name="${i.name}"; p.Size=Vector3.new(${i.w},${i.h},${i.d}); p.Position=Vector3.new(${i.x},${i.y + i.h/2},${i.z}); p.Anchored=true; p.Parent=mapFolder end`).join('\n');
+    }
+    if (lang === 'gdscript') {
+      return `extends Node3D\nfunc build_house():\n` +
+        state.items.map(i => `  spawn_box("${i.name}", Vector3(${i.x}, ${i.y}, ${i.z}), Vector3(${i.w}, ${i.h}, ${i.d}))`).join('\n') +
+        `\nfunc spawn_box(n, p, s): pass\n`;
+    }
+    return `import * as THREE from 'three';\nexport function buildHouse(scene) {\n  const data = ${JSON.stringify(project)};\n  for (const it of data.items) {\n    const m = new THREE.Mesh(new THREE.BoxGeometry(it.w, it.h, it.d), new THREE.MeshStandardMaterial({ color: it.color }));\n    m.position.set(it.x, it.y + it.h / 2, it.z);\n    m.rotation.y = THREE.MathUtils.degToRad(it.rot);\n    scene.add(m);\n  }\n}\n`;
+  }
+
+  function openCodeModal() {
+    state.name = document.getElementById('planName').value || 'Dream-Villa';
+    const lang = document.getElementById('codeLang').value;
+    document.getElementById('codeOutput').value = generateCode(lang);
+    document.getElementById('codeModal').classList.add('open');
+  }
+
+  /* Bind Events */
+  document.getElementById('planName').addEventListener('input', e => { state.name = e.target.value; });
+  document.getElementById('buildingFloors').addEventListener('change', e => {
+    pushHistory();
+    state.floorsCount = Math.max(1, Math.min(10, parseInt(e.target.value, 10) || 2));
+    seedBuilding(state.floorsCount);
+    state.currentFloor = 0;
+    renderInspector();
+    redrawAll();
+    showToast(`${state.floorsCount}-Floor building generated`);
+  });
+  document.getElementById('snapBtn').onclick = e => {
+    state.snap = !state.snap;
+    e.target.textContent = `Snap: ${state.snap ? 'ON' : 'OFF'}`;
+    e.target.classList.toggle('active', state.snap);
+  };
+  document.getElementById('undoBtn').onclick = () => {
+    if (!state.history.length) return;
+    state.redoStack.push(JSON.stringify(state.items));
+    state.items = JSON.parse(state.history.pop());
+    renderInspector(); redrawAll();
+  };
+  document.getElementById('redoBtn').onclick = () => {
+    if (!state.redoStack.length) return;
+    state.history.push(JSON.stringify(state.items));
+    state.items = JSON.parse(state.redoStack.pop());
+    renderInspector(); redrawAll();
+  };
+  document.getElementById('dupBtn').onclick = () => {
+    const it = getSelected(); if (!it) return;
+    pushHistory();
+    const copy = { ...it, id: makeId(), x: it.x + 1, z: it.z + 1 };
+    state.items.push(copy); state.selectedId = copy.id;
+    renderInspector(); redrawAll();
+  };
+  document.getElementById('delBtn').onclick = () => {
+    if (!state.selectedId) return;
+    pushHistory();
+    state.items = state.items.filter(i => i.id !== state.selectedId);
+    state.selectedId = state.items[0]?.id || null;
+    renderInspector(); redrawAll();
+  };
+  document.getElementById('viewToggle').onclick = e => {
+    state.view3d = !state.view3d;
+    e.target.textContent = state.view3d ? '3D' : '2D';
+    redrawAll();
+  };
+  document.getElementById('cutToggle').onclick = e => {
+    state.cutaway = !state.cutaway;
+    e.target.classList.toggle('active', state.cutaway);
+    redrawAll();
+  };
+  document.getElementById('floorUp').onclick = () => {
+    state.currentFloor = Math.min(state.floorsCount - 1, state.currentFloor + 1);
+    redrawAll();
+  };
+  document.getElementById('floorDown').onclick = () => {
+    state.currentFloor = Math.max(0, state.currentFloor - 1);
+    redrawAll();
+  };
+  document.getElementById('addFab').onclick = () => { renderCatalog(); drawer.classList.add('open'); };
+  document.getElementById('closeDrawer').onclick = () => drawer.classList.remove('open');
+  document.getElementById('searchInput').oninput = e => { state.search = e.target.value; renderCatalog(); };
+  document.querySelectorAll('.tab').forEach(t => t.onclick = () => {
+    document.querySelectorAll('.tab').forEach(x => x.classList.remove('active'));
+    t.classList.add('active');
+    state.activeTab = t.dataset.tab;
+    state.activeSub = 'All';
+    renderCatalog();
+  });
+  document.getElementById('codeBtn').onclick = openCodeModal;
+  document.getElementById('codeLang').onchange = openCodeModal;
+  document.getElementById('closeModalBtn').onclick = () => document.getElementById('codeModal').classList.remove('open');
+  document.getElementById('copyCodeBtn').onclick = () => {
+    navigator.clipboard?.writeText(document.getElementById('codeOutput').value);
+    showToast('Code copied');
+  };
+  document.getElementById('downloadCodeBtn').onclick = () => {
+    const extMap = { json:'json', obj:'obj', three:'js', python:'py', csharp:'cs', lua:'lua', gdscript:'gd', xml:'xml' };
+    const lang = document.getElementById('codeLang').value;
+    const blob = new Blob([document.getElementById('codeOutput').value], { type: 'text/plain;charset=utf-8' });
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = `${state.name || 'house_map'}.${extMap[lang] || 'txt'}`;
+    a.click();
+    URL.revokeObjectURL(a.href);
+    showToast('File downloaded');
+  };
+
+  init3D();
+  seedBuilding(state.floorsCount);
+  renderInspector();
+  redrawAll();
+})();
+</script>
+</body>
+</html>
